@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medicines - MedStore</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar" id="navbar"></nav>
+    <div class="container">
+        <h1 class="section-title">Browse Medicines</h1>
+
+        <div class="search-bar">
+            <input type="text" class="form-control" id="searchInput" placeholder="Search medicines..." onkeyup="debounceSearch()">
+            <button class="btn btn-primary" onclick="loadMedicines()">Search</button>
+        </div>
+
+        <div class="cat-pills" id="categoryPills"></div>
+
+        <div class="filter-bar">
+            <select class="form-control" id="sortSelect" onchange="loadMedicines()">
+                <option value="medicineName">Sort by Name (A-Z)</option>
+                <option value="name_desc">Sort by Name (Z-A)</option>
+                <option value="price_asc">Sort by Price (Low to High)</option>
+                <option value="price_desc">Sort by Price (High to Low)</option>
+            </select>
+            <input type="number" class="form-control" id="minPrice" placeholder="Min Price" style="width:120px" onchange="loadMedicines()">
+            <input type="number" class="form-control" id="maxPrice" placeholder="Max Price" style="width:120px" onchange="loadMedicines()">
+        </div>
+
+        <div id="medicines-grid" class="grid grid-4"></div>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+    <script>
+        let selectedCategory = '';
+        let searchTimer;
+
+        function debounceSearch() {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(loadMedicines, 400);
+        }
+
+        async function loadCategories() {
+            try {
+                const data = await apiGet('/categories/');
+                const cats = data.categories || [];
+                const pills = document.getElementById('categoryPills');
+                const params = new URLSearchParams(window.location.search);
+                const catParam = params.get('category');
+                if (catParam) selectedCategory = catParam;
+
+                pills.innerHTML = `<button class="cat-pill ${!selectedCategory ? 'active' : ''}" onclick="filterCategory('')">All</button>` +
+                    cats.map(c => `<button class="cat-pill ${selectedCategory === c.categoryName ? 'active' : ''}" onclick="filterCategory('${c.categoryName}')">${c.categoryName}</button>`).join('');
+            } catch (e) { console.error(e); }
+        }
+
+        function filterCategory(cat) {
+            selectedCategory = cat;
+            document.querySelectorAll('.cat-pill').forEach(p => {
+                p.classList.toggle('active', (cat === '' && p.textContent === 'All') || p.textContent === cat);
+            });
+            loadMedicines();
+        }
+
+        async function loadMedicines() {
+            try {
+                let url = '/medicines/?';
+                const search = document.getElementById('searchInput').value;
+                const sort = document.getElementById('sortSelect').value;
+                const minP = document.getElementById('minPrice').value;
+                const maxP = document.getElementById('maxPrice').value;
+
+                if (search) url += `q=${encodeURIComponent(search)}&`;
+                if (selectedCategory) url += `category=${encodeURIComponent(selectedCategory)}&`;
+                if (sort) url += `sort=${sort}&`;
+                if (minP) url += `min_price=${minP}&`;
+                if (maxP) url += `max_price=${maxP}&`;
+
+                const data = await apiGet(url);
+                const meds = data.medicines || [];
+                const grid = document.getElementById('medicines-grid');
+                if (meds.length === 0) {
+                    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><h3>No medicines found</h3><p>Try adjusting your filters.</p></div>';
+                } else {
+                    grid.innerHTML = meds.map(renderMedCard).join('');
+                }
+            } catch (e) {
+                showToast(e.message, 'error');
+            }
+        }
+
+        loadCategories();
+        loadMedicines();
+    </script>
+</body>
+</html>

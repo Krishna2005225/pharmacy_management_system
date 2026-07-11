@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Categories - MedStore</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar" id="navbar"></nav>
+    <div class="admin-layout">
+        <aside class="sidebar">
+            <a href="/admin-dashboard/">Dashboard</a>
+            <a href="/admin-medicines/">Medicines</a>
+            <a href="/admin-categories/" class="active">Categories</a>
+            <a href="/admin-users/">Users</a>
+            <a href="/admin-orders/">Orders</a>
+        </aside>
+        <main class="admin-content">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;">
+                <h1 class="section-title" style="margin:0;">Categories</h1>
+                <button class="btn btn-primary" onclick="openModal()">+ Add Category</button>
+            </div>
+            <div class="card">
+                <div class="table-wrapper">
+                    <table>
+                        <thead><tr><th>Category Name</th><th>Description</th><th>Actions</th></tr></thead>
+                        <tbody id="cat-table"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div class="modal-overlay" id="modal" style="display:none;" onclick="if(event.target===this)closeModal()">
+        <div class="modal">
+            <h3 id="modalTitle">Add Category</h3>
+            <form id="catForm" onsubmit="return saveCategory(event)">
+                <input type="hidden" id="editId">
+                <div class="form-group"><label>Category Name *</label><input type="text" class="form-control" id="cName" required></div>
+                <div class="form-group"><label>Description</label><textarea class="form-control" id="cDesc"></textarea></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+    <script>
+        if (!requireAdmin()) throw new Error('Not admin');
+
+        async function loadCategories() {
+            try {
+                const data = await apiGet('/categories/');
+                const cats = data.categories || [];
+                document.getElementById('cat-table').innerHTML = cats.map(c => `
+                    <tr>
+                        <td><strong>${c.categoryName}</strong></td>
+                        <td>${c.description || '-'}</td>
+                        <td>
+                            <button class="btn btn-ghost btn-sm" onclick="editCat('${c.id}','${c.categoryName.replace(/'/g, "\\'")}','${(c.description || '').replace(/'/g, "\\'")}')">Edit</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteCat('${c.id}')">Delete</button>
+                        </td>
+                    </tr>
+                `).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--text-light);">No categories</td></tr>';
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        function openModal() {
+            document.getElementById('editId').value = '';
+            document.getElementById('catForm').reset();
+            document.getElementById('modalTitle').textContent = 'Add Category';
+            document.getElementById('modal').style.display = 'flex';
+        }
+        function closeModal() { document.getElementById('modal').style.display = 'none'; }
+
+        function editCat(id, name, desc) {
+            document.getElementById('editId').value = id;
+            document.getElementById('cName').value = name;
+            document.getElementById('cDesc').value = desc;
+            document.getElementById('modalTitle').textContent = 'Edit Category';
+            document.getElementById('modal').style.display = 'flex';
+        }
+
+        async function saveCategory(e) {
+            e.preventDefault();
+            const id = document.getElementById('editId').value;
+            const body = {
+                categoryName: document.getElementById('cName').value,
+                description: document.getElementById('cDesc').value
+            };
+            try {
+                if (id) {
+                    await apiPut(`/categories/${id}/update/`, body);
+                    showToast('Category updated!');
+                } else {
+                    await apiPost('/categories/create/', body);
+                    showToast('Category added!');
+                }
+                closeModal();
+                loadCategories();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        async function deleteCat(id) {
+            if (!confirm('Delete this category?')) return;
+            try {
+                await apiDelete(`/categories/${id}/`);
+                showToast('Category deleted');
+                loadCategories();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        loadCategories();
+    </script>
+</body>
+</html>

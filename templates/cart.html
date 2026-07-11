@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cart - MedStore</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar" id="navbar"></nav>
+    <div class="container">
+        <h1 class="section-title">Shopping Cart</h1>
+        <div id="cart-content"><div class="loading"><div class="spinner"></div></div></div>
+    </div>
+    <script src="/static/js/app.js"></script>
+    <script>
+        if (!requireAuth()) throw new Error('Not logged in');
+
+        async function loadCart() {
+            try {
+                const data = await apiGet('/cart/');
+                const cart = data.cart;
+                const el = document.getElementById('cart-content');
+                if (!cart.items || cart.items.length === 0) {
+                    el.innerHTML = `<div class="empty-state"><h3>Your cart is empty</h3><p>Add some medicines to get started.</p><a href="/medicines/" class="btn btn-primary" style="margin-top:1rem;">Browse Medicines</a></div>`;
+                    return;
+                }
+                el.innerHTML = `
+                    <div class="card">
+                        <div class="table-wrapper">
+                            <table>
+                                <thead><tr><th>Medicine</th><th>Price</th><th>Quantity</th><th>Subtotal</th><th>Action</th></tr></thead>
+                                <tbody>${cart.items.map(item => `
+                                    <tr>
+                                        <td>
+                                            <div style="display:flex;align-items:center;gap:10px;">
+                                                ${item.image ? `<img src="${item.image}" style="width:40px;height:40px;border-radius:6px;object-fit:cover;">` : `<div style="width:40px;height:40px;border-radius:6px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:1rem;">💊</div>`}
+                                                <div><strong>${item.medicineName}</strong><br><span style="color:var(--text-light);font-size:0.8rem;">${item.brand}</span></div>
+                                            </div>
+                                        </td>
+                                        <td>${formatPrice(item.price)}</td>
+                                        <td>
+                                            <div style="display:flex;align-items:center;gap:8px;">
+                                                <button class="btn btn-ghost btn-sm" onclick="updateQty('${item.medicineId}', ${item.quantity - 1})">−</button>
+                                                <span style="font-weight:600;">${item.quantity}</span>
+                                                <button class="btn btn-ghost btn-sm" onclick="updateQty('${item.medicineId}', ${item.quantity + 1})">+</button>
+                                            </div>
+                                        </td>
+                                        <td><strong>${formatPrice(item.subtotal)}</strong></td>
+                                        <td><button class="btn btn-danger btn-sm" onclick="removeItem('${item.medicineId}')">Remove</button></td>
+                                    </tr>
+                                `).join('')}</tbody>
+                            </table>
+                        </div>
+                        <div style="padding:1.25rem; display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border);">
+                            <div>
+                                <button class="btn btn-ghost btn-sm" onclick="clearAll()">Clear Cart</button>
+                            </div>
+                            <div style="text-align:right;">
+                                <p style="color:var(--text-light);font-size:0.9rem;">Total</p>
+                                <p style="font-size:1.5rem;font-weight:800;color:var(--primary);">${formatPrice(cart.total)}</p>
+                                <a href="/checkout/" class="btn btn-primary btn-lg" style="margin-top:0.75rem;">Proceed to Checkout</a>
+                            </div>
+                        </div>
+                    </div>`;
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        async function updateQty(id, qty) {
+            if (qty < 1) { await removeItem(id); return; }
+            try { await apiPut('/cart/update/', { medicineId: id, quantity: qty }); loadCart(); } catch (e) { showToast(e.message, 'error'); }
+        }
+        async function removeItem(id) {
+            try { await apiDelete(`/cart/remove/${id}/`); showToast('Item removed'); loadCart(); updateCartCount(); } catch (e) { showToast(e.message, 'error'); }
+        }
+        async function clearAll() {
+            try { await apiDelete('/cart/clear/'); showToast('Cart cleared'); loadCart(); updateCartCount(); } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        loadCart();
+    </script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medicine Details - MedStore</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar" id="navbar"></nav>
+    <div class="container">
+        <div id="medicine-detail">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+    </div>
+    <script src="/static/js/app.js"></script>
+    <script>
+        const medicineId = window.location.pathname.split('/').filter(Boolean).pop();
+        let quantity = 1;
+
+        async function loadMedicine() {
+            try {
+                const data = await apiGet(`/medicines/${medicineId}/`);
+                const m = data.medicine;
+                document.title = `${m.medicineName} - MedStore`;
+                document.getElementById('medicine-detail').innerHTML = `
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:2rem; align-items:start;">
+                        <div class="card" style="padding:2rem; text-align:center;">
+                            ${m.image ? `<img src="${m.image}" style="max-width:100%;max-height:350px;border-radius:12px;object-fit:cover;margin-bottom:1rem;" alt="${m.medicineName}">` : `<div style="font-size:6rem; margin-bottom:1rem;">💊</div>`}
+                            <span class="med-category">${m.category || 'General'}</span>
+                        </div>
+                        <div>
+                            <h1 style="font-size:1.75rem; font-weight:700; margin-bottom:0.5rem;">${m.medicineName}</h1>
+                            <p style="color:var(--text-light); margin-bottom:0.5rem;">Brand: <strong>${m.brand}</strong></p>
+                            ${m.manufacturer ? `<p style="color:var(--text-light); margin-bottom:0.5rem;">Manufacturer: ${m.manufacturer}</p>` : ''}
+                            ${m.expiryDate ? `<p style="color:var(--text-light); margin-bottom:0.5rem;">Expiry Date: ${m.expiryDate}</p>` : ''}
+                            <p style="font-size:1.75rem; font-weight:800; color:var(--primary); margin:1rem 0;">${formatPrice(m.price)}</p>
+                            <p class="med-stock ${m.stock < 20 ? 'low' : ''}" style="font-size:0.9rem; margin-bottom:1rem;">
+                                ${m.stock < 20 ? '⚠ Low Stock - Only ' + m.stock + ' left' : '✓ ' + m.stock + ' in stock'}
+                            </p>
+                            ${m.description ? `<p style="color:var(--text-light); margin-bottom:1.5rem; line-height:1.7;">${m.description}</p>` : ''}
+                            <div style="display:flex; align-items:center; gap:1rem; margin-bottom:1.5rem;">
+                                <label style="font-weight:600;">Quantity:</label>
+                                <button class="btn btn-ghost btn-sm" onclick="changeQty(-1)">−</button>
+                                <span id="qty" style="font-size:1.1rem; font-weight:700; min-width:30px; text-align:center;">1</span>
+                                <button class="btn btn-ghost btn-sm" onclick="changeQty(1)">+</button>
+                            </div>
+                            <div style="display:flex; gap:10px;">
+                                <button class="btn btn-primary btn-lg" onclick="addToCart()">Add to Cart</button>
+                                <button class="btn btn-outline btn-lg" onclick="buyNow()">Buy Now</button>
+                            </div>
+                        </div>
+                    </div>`;
+            } catch (e) {
+                document.getElementById('medicine-detail').innerHTML = '<div class="empty-state"><h3>Medicine not found</h3></div>';
+            }
+        }
+
+        function changeQty(d) {
+            quantity = Math.max(1, quantity + d);
+            document.getElementById('qty').textContent = quantity;
+        }
+
+        async function addToCart() {
+            if (!requireAuth()) return;
+            try {
+                await apiPost('/cart/add/', { medicineId, quantity });
+                showToast('Added to cart!');
+                updateCartCount();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        async function buyNow() {
+            if (!requireAuth()) return;
+            try {
+                await apiPost('/cart/add/', { medicineId, quantity });
+                window.location.href = '/cart/';
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        loadMedicine();
+    </script>
+</body>
+</html>

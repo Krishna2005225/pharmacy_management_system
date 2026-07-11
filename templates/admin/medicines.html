@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Medicines - MedStore</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar" id="navbar"></nav>
+    <div class="admin-layout">
+        <aside class="sidebar">
+            <a href="/admin-dashboard/">Dashboard</a>
+            <a href="/admin-medicines/" class="active">Medicines</a>
+            <a href="/admin-categories/">Categories</a>
+            <a href="/admin-users/">Users</a>
+            <a href="/admin-orders/">Orders</a>
+        </aside>
+        <main class="admin-content">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;">
+                <h1 class="section-title" style="margin:0;">Medicines</h1>
+                <button class="btn btn-primary" onclick="openModal()">+ Add Medicine</button>
+            </div>
+            <div class="search-bar" style="margin-bottom:1rem;">
+                <input type="text" class="form-control" id="searchInput" placeholder="Search medicines..." onkeyup="loadMedicines()">
+            </div>
+            <div class="card">
+                <div class="table-wrapper">
+                    <table>
+                        <thead><tr><th>Name</th><th>Brand</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead>
+                        <tbody id="med-table"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div class="modal-overlay" id="modal" style="display:none;" onclick="if(event.target===this)closeModal()">
+        <div class="modal">
+            <h3 id="modalTitle">Add Medicine</h3>
+            <form id="medForm" onsubmit="return saveMedicine(event)">
+                <input type="hidden" id="editId">
+                <div class="form-group"><label>Medicine Name *</label><input type="text" class="form-control" id="mName" required></div>
+                <div class="form-group"><label>Brand</label><input type="text" class="form-control" id="mBrand"></div>
+                <div class="form-group"><label>Category</label><input type="text" class="form-control" id="mCategory"></div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+                    <div class="form-group"><label>Price *</label><input type="number" class="form-control" id="mPrice" required min="0"></div>
+                    <div class="form-group"><label>Stock</label><input type="number" class="form-control" id="mStock" value="0" min="0"></div>
+                </div>
+                <div class="form-group">
+                    <label>Medicine Image</label>
+                    <input type="text" class="form-control" id="mImageUrl" placeholder="Paste image URL here (e.g. https://example.com/image.png)" style="margin-bottom:8px;">
+                    <div style="color:var(--text-light);font-size:0.8rem;margin-bottom:8px;">OR upload a file:</div>
+                    <input type="file" class="form-control" id="mImage" accept="image/*" onchange="previewImage(event)" style="padding:8px;">
+                    <div id="imagePreview" style="margin-top:8px;display:none;">
+                        <img id="previewImg" style="max-width:120px;max-height:120px;border-radius:8px;border:1px solid var(--border);">
+                    </div>
+                </div>
+                <div class="form-group"><label>Description</label><textarea class="form-control" id="mDesc"></textarea></div>
+                <div class="form-group"><label>Manufacturer</label><input type="text" class="form-control" id="mManufacturer"></div>
+                <div class="form-group"><label>Expiry Date</label><input type="date" class="form-control" id="mExpiry"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="saveBtn">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+    <script>
+        if (!requireAdmin()) throw new Error('Not admin');
+
+        function previewImage(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    document.getElementById('previewImg').src = ev.target.result;
+                    document.getElementById('imagePreview').style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        async function uploadImage(medicineId) {
+            const fileInput = document.getElementById('mImage');
+            if (!fileInput.files[0]) return;
+            const formData = new FormData();
+            formData.append('image', fileInput.files[0]);
+            const res = await fetch(`/api/medicines/${medicineId}/upload-image/`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${getToken()}` },
+                body: formData
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Image upload failed');
+            return data.image;
+        }
+
+        async function loadMedicines() {
+            try {
+                const q = document.getElementById('searchInput').value;
+                const data = await apiGet(`/medicines/${q ? '?q=' + encodeURIComponent(q) : ''}`);
+                const meds = data.medicines || [];
+                document.getElementById('med-table').innerHTML = meds.map(m => `
+                    <tr>
+                        <td>
+                            <div style="display:flex;align-items:center;gap:10px;">
+                                ${m.image ? `<img src="${m.image}" style="width:40px;height:40px;border-radius:6px;object-fit:cover;">` : `<div style="width:40px;height:40px;border-radius:6px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:1.2rem;">💊</div>`}
+                                <strong>${m.medicineName}</strong>
+                            </div>
+                        </td>
+                        <td>${m.brand}</td>
+                        <td>${m.category}</td>
+                        <td>${formatPrice(m.price)}</td>
+                        <td><span class="${m.stock < 20 ? 'badge badge-cancelled' : ''}">${m.stock}</span></td>
+                        <td>
+                            <button class="btn btn-ghost btn-sm" onclick='editMed(${JSON.stringify(m).replace(/'/g, "&#39;")})'>Edit</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteMed('${m.id}')">Delete</button>
+                        </td>
+                    </tr>
+                `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-light);">No medicines found</td></tr>';
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        function openModal() {
+            document.getElementById('editId').value = '';
+            document.getElementById('medForm').reset();
+            document.getElementById('modalTitle').textContent = 'Add Medicine';
+            document.getElementById('imagePreview').style.display = 'none';
+            document.getElementById('mImage').value = '';
+            document.getElementById('mImageUrl').value = '';
+            document.getElementById('modal').style.display = 'flex';
+        }
+
+        function closeModal() { document.getElementById('modal').style.display = 'none'; }
+
+        function editMed(m) {
+            document.getElementById('editId').value = m.id;
+            document.getElementById('mName').value = m.medicineName;
+            document.getElementById('mBrand').value = m.brand;
+            document.getElementById('mCategory').value = m.category;
+            document.getElementById('mPrice').value = m.price;
+            document.getElementById('mStock').value = m.stock;
+            document.getElementById('mDesc').value = m.description || '';
+            document.getElementById('mManufacturer').value = m.manufacturer || '';
+            document.getElementById('mExpiry').value = m.expiryDate || '';
+            document.getElementById('mImage').value = '';
+            document.getElementById('mImageUrl').value = m.image || '';
+            if (m.image) {
+                document.getElementById('previewImg').src = m.image;
+                document.getElementById('imagePreview').style.display = 'block';
+            } else {
+                document.getElementById('imagePreview').style.display = 'none';
+            }
+            document.getElementById('modalTitle').textContent = 'Edit Medicine';
+            document.getElementById('modal').style.display = 'flex';
+        }
+
+        async function saveMedicine(e) {
+            e.preventDefault();
+            const id = document.getElementById('editId').value;
+            const imageUrl = document.getElementById('mImageUrl').value.trim();
+            const body = {
+                medicineName: document.getElementById('mName').value,
+                brand: document.getElementById('mBrand').value,
+                category: document.getElementById('mCategory').value,
+                price: parseFloat(document.getElementById('mPrice').value),
+                stock: parseInt(document.getElementById('mStock').value),
+                description: document.getElementById('mDesc').value,
+                manufacturer: document.getElementById('mManufacturer').value,
+                expiryDate: document.getElementById('mExpiry').value
+            };
+            if (imageUrl) body.image = imageUrl;
+            try {
+                let medId = id;
+                if (id) {
+                    await apiPut(`/medicines/${id}/update/`, body);
+                    showToast('Medicine updated!');
+                } else {
+                    const res = await apiPost('/medicines/create/', body);
+                    medId = res.medicine.id;
+                    showToast('Medicine added!');
+                }
+                const fileInput = document.getElementById('mImage');
+                if (medId && fileInput.files[0]) {
+                    try { await uploadImage(medId); } catch (imgErr) { /* image optional */ }
+                }
+                closeModal();
+                loadMedicines();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        async function deleteMed(id) {
+            if (!confirm('Delete this medicine?')) return;
+            try {
+                await apiDelete(`/medicines/${id}/`);
+                showToast('Medicine deleted');
+                loadMedicines();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        loadMedicines();
+    </script>
+</body>
+</html>

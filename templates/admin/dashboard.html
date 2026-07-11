@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - MedStore</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar" id="navbar"></nav>
+    <div class="admin-layout">
+        <aside class="sidebar">
+            <a href="/admin-dashboard/" class="active">Dashboard</a>
+            <a href="/admin-medicines/">Medicines</a>
+            <a href="/admin-categories/">Categories</a>
+            <a href="/admin-users/">Users</a>
+            <a href="/admin-orders/">Orders</a>
+        </aside>
+        <main class="admin-content">
+            <h1 class="section-title">Dashboard</h1>
+            <div class="stats-grid" id="stats"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.5rem;">
+                <div class="card">
+                    <div class="card-body">
+                        <h3 style="margin-bottom:1rem; font-size:1.1rem;">Low Stock Medicines</h3>
+                        <div id="low-stock"><div class="loading"><div class="spinner"></div></div></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-body">
+                        <h3 style="margin-bottom:1rem; font-size:1.1rem;">Recent Orders</h3>
+                        <div id="recent-orders"><div class="loading"><div class="spinner"></div></div></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+    <script src="/static/js/app.js"></script>
+    <script>
+        if (!requireAdmin()) throw new Error('Not admin');
+
+        async function loadDashboard() {
+            try {
+                const d = await apiGet('/dashboard/');
+                document.getElementById('stats').innerHTML = `
+                    <div class="stat-card"><div class="stat-icon" style="background:#dcfce7;color:#166534;">💊</div><div class="stat-value">${d.totalMedicines}</div><div class="stat-label">Total Medicines</div></div>
+                    <div class="stat-card"><div class="stat-icon" style="background:#dbeafe;color:#1e40af;">📁</div><div class="stat-value">${d.totalCategories}</div><div class="stat-label">Total Categories</div></div>
+                    <div class="stat-card"><div class="stat-icon" style="background:#fef3c7;color:#92400e;">📦</div><div class="stat-value">${d.totalOrders}</div><div class="stat-label">Total Orders</div></div>
+                    <div class="stat-card"><div class="stat-icon" style="background:#ede9fe;color:#5b21b6;">👥</div><div class="stat-value">${d.totalUsers}</div><div class="stat-label">Total Users</div></div>
+                    <div class="stat-card"><div class="stat-icon" style="background:#fce7f3;color:#9d174d;">💰</div><div class="stat-value">${formatPrice(d.totalRevenue)}</div><div class="stat-label">Total Revenue</div></div>
+                    <div class="stat-card"><div class="stat-icon" style="background:#fef3c7;color:#92400e;">⏳</div><div class="stat-value">${d.pendingOrders}</div><div class="stat-label">Pending Orders</div></div>
+                    <div class="stat-card"><div class="stat-icon" style="background:#dcfce7;color:#166534;">✓</div><div class="stat-value">${d.deliveredOrders}</div><div class="stat-label">Delivered Orders</div></div>
+                    <div class="stat-card"><div class="stat-icon" style="background:#fee2e2;color:#991b1b;">⚠</div><div class="stat-value">${d.lowStockMedicines}</div><div class="stat-label">Low Stock Items</div></div>
+                `;
+
+                const lowData = await apiGet('/dashboard/low-stock/');
+                const lowMeds = lowData.medicines || [];
+                document.getElementById('low-stock').innerHTML = lowMeds.length === 0 ? '<p style="color:var(--text-light)">All items well stocked!</p>' :
+                    lowMeds.map(m => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:0.85rem;">
+                        <span>${m.medicineName}</span><span class="badge badge-cancelled">${m.stock} left</span>
+                    </div>`).join('');
+
+                const recentData = await apiGet('/dashboard/recent-orders/?limit=5');
+                const recent = recentData.orders || [];
+                document.getElementById('recent-orders').innerHTML = recent.length === 0 ? '<p style="color:var(--text-light)">No orders yet.</p>' :
+                    recent.map(o => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:0.85rem;">
+                        <div><strong>${o.userName || 'User'}</strong><br>${formatPrice(o.totalAmount)}</div>
+                        <span class="badge badge-${o.status.toLowerCase()}">${o.status}</span>
+                    </div>`).join('');
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

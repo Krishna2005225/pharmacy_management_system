@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Users - MedStore</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar" id="navbar"></nav>
+    <div class="admin-layout">
+        <aside class="sidebar">
+            <a href="/admin-dashboard/">Dashboard</a>
+            <a href="/admin-medicines/">Medicines</a>
+            <a href="/admin-categories/">Categories</a>
+            <a href="/admin-users/" class="active">Users</a>
+            <a href="/admin-orders/">Orders</a>
+        </aside>
+        <main class="admin-content">
+            <h1 class="section-title">Manage Users</h1>
+            <div class="card">
+                <div class="table-wrapper">
+                    <table>
+                        <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody id="user-table"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+    <script src="/static/js/app.js"></script>
+    <script>
+        if (!requireAdmin()) throw new Error('Not admin');
+
+        async function loadUsers() {
+            try {
+                const data = await apiGet('/users/');
+                const users = data.users || [];
+                document.getElementById('user-table').innerHTML = users.map(u => `
+                    <tr>
+                        <td><strong>${u.name}</strong></td>
+                        <td>${u.email}</td>
+                        <td>${u.phone || '-'}</td>
+                        <td><span class="badge badge-${u.role}">${u.role}</span></td>
+                        <td>${u.isBlocked ? '<span class="badge badge-cancelled">Blocked</span>' : '<span class="badge badge-delivered">Active</span>'}</td>
+                        <td style="display:flex;gap:6px;">
+                            ${u.role !== 'admin' ? (u.isBlocked ?
+                                `<button class="btn btn-success btn-sm" onclick="activateUser('${u.id}')">Activate</button>` :
+                                `<button class="btn btn-warning btn-sm" onclick="blockUser('${u.id}')">Block</button>`
+                            ) : ''}
+                            ${u.role !== 'admin' ? `<button class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">Delete</button>` : ''}
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        async function blockUser(id) {
+            if (!confirm('Block this user?')) return;
+            try { await apiPut(`/users/${id}/block/`); showToast('User blocked'); loadUsers(); } catch (e) { showToast(e.message, 'error'); }
+        }
+        async function activateUser(id) {
+            try { await apiPut(`/users/${id}/activate/`); showToast('User activated'); loadUsers(); } catch (e) { showToast(e.message, 'error'); }
+        }
+        async function deleteUser(id) {
+            if (!confirm('Delete this user?')) return;
+            try { await apiDelete(`/users/${id}/`); showToast('User deleted'); loadUsers(); } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        loadUsers();
+    </script>
+</body>
+</html>

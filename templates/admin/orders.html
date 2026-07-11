@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Orders - MedStore</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar" id="navbar"></nav>
+    <div class="admin-layout">
+        <aside class="sidebar">
+            <a href="/admin-dashboard/">Dashboard</a>
+            <a href="/admin-medicines/">Medicines</a>
+            <a href="/admin-categories/">Categories</a>
+            <a href="/admin-users/">Users</a>
+            <a href="/admin-orders/" class="active">Orders</a>
+        </aside>
+        <main class="admin-content">
+            <h1 class="section-title">Manage Orders</h1>
+            <div class="card">
+                <div class="table-wrapper">
+                    <table>
+                        <thead><tr><th>Order ID</th><th>User</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody id="order-table"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+    <script src="/static/js/app.js"></script>
+    <script>
+        if (!requireAdmin()) throw new Error('Not admin');
+
+        async function loadOrders() {
+            try {
+                const data = await apiGet('/orders/');
+                const orders = data.orders || [];
+                document.getElementById('order-table').innerHTML = orders.map(o => `
+                    <tr>
+                        <td><strong>#${o.id.slice(-8).toUpperCase()}</strong></td>
+                        <td>${o.userName || 'User'}</td>
+                        <td style="max-width:200px;font-size:0.8rem;">${o.items.map(i => `${i.medicineName}×${i.quantity}`).join(', ')}</td>
+                        <td><strong>${formatPrice(o.totalAmount)}</strong></td>
+                        <td>${o.paymentMethod}</td>
+                        <td><span class="badge badge-${o.status.toLowerCase()}">${o.status}</span></td>
+                        <td style="display:flex;gap:4px;flex-wrap:wrap;">
+                            ${o.status === 'Pending' ? `
+                                <button class="btn btn-info btn-sm" onclick="updateStatus('${o.id}','Dispatched')" style="background:var(--info);color:#fff;">Dispatch</button>
+                                <button class="btn btn-success btn-sm" onclick="updateStatus('${o.id}','Delivered')">Deliver</button>
+                                <button class="btn btn-danger btn-sm" onclick="updateStatus('${o.id}','Cancelled')">Cancel</button>
+                            ` : o.status === 'Dispatched' ? `
+                                <button class="btn btn-success btn-sm" onclick="updateStatus('${o.id}','Delivered')">Deliver</button>
+                                <button class="btn btn-danger btn-sm" onclick="updateStatus('${o.id}','Cancelled')">Cancel</button>
+                            ` : `<span style="color:var(--text-light);font-size:0.8rem;">No actions</span>`}
+                        </td>
+                    </tr>
+                `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-light);">No orders</td></tr>';
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        async function updateStatus(id, status) {
+            if (!confirm(`Set order status to "${status}"?`)) return;
+            try {
+                await apiPut(`/orders/${id}/update/`, { status });
+                showToast(`Order ${status.toLowerCase()}`);
+                loadOrders();
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        loadOrders();
+    </script>
+</body>
+</html>
